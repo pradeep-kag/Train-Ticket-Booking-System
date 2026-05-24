@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Railway Reservation System</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Poppins -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Custom Styles for UI/UX Enhancements -->
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            z-index: 1000;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: linear-gradient(to right, #28a745, #218838); }
+        .toast.error { background: linear-gradient(to right, #dc3545, #c82333); }
+        .modal-backdrop {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5); z-index: 40;
+            display: none; justify-content: center; align-items: center;
+        }
+        .modal-backdrop.flex { display: flex; }
+        .modal-content {
+            background-color: white; padding: 2rem; border-radius: 1rem;
+            width: 90%; max-width: 500px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn { from { opacity: 0; transform: scale(0.95) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='1.5' stroke='%236b7280' class='w-6 h-6'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m19.5 8.25-7.5 7.5-7.5-7.5' /%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.7rem center;
+            background-size: 1.25em;
+            padding-right: 2.5rem;
+        }
+
+        /* Styles for printing the ticket */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #ticket-modal-content, #ticket-modal-content * {
+                visibility: visible;
+            }
+            #ticket-modal-content {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                border: none;
+                box-shadow: none;
+            }
+            .no-print {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="toast" class="toast"></div>
+
+    <!-- Main Container -->
+    <div class="container mx-auto p-4 md:p-6">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-6 md:mb-10 pb-4 border-b border-gray-200 no-print">
+            <div class="flex items-center gap-3">
+                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-10 h-10 text-blue-600">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h6.375a3.375 3.375 0 0 1 3.375 3.375v3.75a3.375 3.375 0 0 1-3.375 3.375H9V6.75Z" />
+                </svg>
+                <h1 class="text-2xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-500">Rapid Rails</h1>
+            </div>
+            <div id="header-user-info" class="hidden text-right">
+                <p class="font-semibold text-gray-700" id="welcome-message"></p>
+                <button id="logout-btn" class="text-sm text-blue-600 hover:underline focus:outline-none">Logout</button>
+            </div>
+        </header>
+
+        <!-- Dynamic Content Area -->
+        <main id="app-container" class="no-print">
+
+            <!-- Auth Page -->
+            <div id="auth-page" class="page active">
+                <div class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-lg">
+                    <div class="flex justify-center mb-6 border-b border-gray-200">
+                        <button id="show-login-btn" class="px-6 py-2 text-lg font-semibold text-blue-600 border-b-2 border-blue-600 transition">Login</button>
+                        <button id="show-register-btn" class="px-6 py-2 text-lg font-semibold text-gray-500 transition">Register</button>
+                    </div>
+                    <!-- Login Form -->
+                    <form id="login-form" class="space-y-6">
+                        <h2 class="text-2xl font-bold text-center text-gray-700">Welcome Back!</h2>
+                        <div>
+                            <label for="login-username" class="block text-sm font-medium text-gray-600">Username</label>
+                            <input type="text" id="login-username" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                        <div>
+                            <label for="login-password" class="block text-sm font-medium text-gray-600">Password</label>
+                            <input type="password" id="login-password" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        </div>
+                        <button type="submit" class="w-full py-3 px-4 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transform hover:scale-105 transition-transform">Login</button>
+                        <p class="text-center text-sm">
+                            <a href="#" id="open-admin-register-modal" class="text-gray-500 hover:text-blue-600 hover:underline">Register as Admin</a>
+                        </p>
+                    </form>
+                    <!-- Register Form -->
+                    <form id="register-form" class="space-y-6 hidden">
+                        <h2 class="text-2xl font-bold text-center text-gray-700">Create Your Account</h2>
+                        <div>
+                            <label for="register-username" class="block text-sm font-medium text-gray-600">Username</label>
+                            <input type="text" id="register-username" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label for="register-email" class="block text-sm font-medium text-gray-600">Email</label>
+                            <input type="email" id="register-email" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label for="register-password" class="block text-sm font-medium text-gray-600">Password</label>
+                            <input type="password" id="register-password" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <button type="submit" class="w-full py-3 px-4 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transform hover:scale-105 transition-transform">Register</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- User Dashboard Page -->
+            <div id="user-dashboard-page" class="page">
+                 <div class="flex justify-center mb-6 border-b border-gray-200">
+                    <button id="user-show-search-btn" class="px-6 py-2 text-lg font-semibold text-blue-600 border-b-2 border-blue-600 transition">Search Trains</button>
+                    <button id="user-show-bookings-btn" class="px-6 py-2 text-lg font-semibold text-gray-500 transition">My Bookings</button>
+                </div>
+                <!-- User: Search Section -->
+                <div id="user-search-section">
+                    <div class="bg-white p-6 rounded-2xl shadow-lg mb-8">
+                        <h3 class="text-2xl font-bold mb-4 text-gray-700">Find Your Journey</h3>
+                        <form id="search-trains-form" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                            <div class="md:col-span-1">
+                                <label for="search-source" class="block text-sm font-medium text-gray-600">From</label>
+                                <select id="search-source" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                            </div>
+                             <div class="md:col-span-1">
+                                <label for="search-destination" class="block text-sm font-medium text-gray-600">To</label>
+                                <select id="search-destination" required class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                            </div>
+                             <div class="md:col-span-1">
+                                <label for="search-seats" class="block text-sm font-medium text-gray-600">Passengers</label>
+                                <input type="number" id="search-seats" required min="1" value="1" class="mt-1 block w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <button type="submit" class="w-full md:w-auto py-3 px-6 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 transform hover:scale-105 transition">Search</button>
+                        </form>
+                    </div>
+                    <div id="search-results-container" class="space-y-4"></div>
+                </div>
+                <!-- User: My Bookings Section -->
+                <div id="user-bookings-section" class="hidden">
+                     <div class="bg-white p-6 rounded-2xl shadow-lg">
+                        <h3 class="text-2xl font-bold mb-4 text-gray-700">Your Bookings</h3>
+                        <div id="user-bookings-list" class="space-y-6"></div>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Admin Dashboard Page -->
+            <div id="admin-dashboard-page" class="page">
+                <div class="flex justify-center mb-6 border-b border-gray-200">
+                    <button id="admin-show-stations-btn" class="px-6 py-2 text-lg font-semibold text-blue-600 border-b-2 border-blue-600">Manage Stations</button>
+                    <button id="admin-show-trains-btn" class="px-6 py-2 text-lg font-semibold text-gray-500">Manage Trains</button>
+                    <button id="admin-show-bookings-btn" class="px-6 py-2 text-lg font-semibold text-gray-500">All Bookings</button>
+                </div>
+                <!-- Admin: Manage Stations Section -->
+                <div id="admin-stations-section">
+                     <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div class="md:col-span-1 bg-white p-6 rounded-2xl shadow-lg">
+                            <h3 class="text-2xl font-bold mb-4">Add New Station</h3>
+                            <form id="add-station-form" class="space-y-4">
+                                <div>
+                                    <label for="station-name" class="block text-sm font-medium text-gray-600">Station Name</label>
+                                    <input type="text" id="station-name" required placeholder="e.g., Mumbai Central" class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label for="station-code" class="block text-sm font-medium text-gray-600">Station Code</label>
+                                    <input type="text" id="station-code" required placeholder="e.g., MMCT" class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <button type="submit" class="w-full py-2 px-6 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">Add Station</button>
+                            </form>
+                        </div>
+                        <div class="md:col-span-2 bg-white p-6 rounded-2xl shadow-lg">
+                            <h3 class="text-2xl font-bold mb-4">Existing Stations</h3>
+                            <div id="admin-station-list" class="space-y-3 max-h-96 overflow-y-auto"></div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Admin: Manage Trains Section -->
+                <div id="admin-trains-section" class="hidden">
+                    <div class="bg-white p-6 rounded-2xl shadow-lg mb-8">
+                        <h3 class="text-2xl font-bold mb-4" id="train-form-title">Add New Train</h3>
+                        <form id="add-edit-train-form" class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                            <input type="hidden" id="train-id">
+                            <div>
+                                <label for="train-name" class="block text-sm font-medium text-gray-600">Train Name</label>
+                                <input type="text" id="train-name" required class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label for="train-number" class="block text-sm font-medium text-gray-600">Train Number</label>
+                                <input type="number" id="train-number" required class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label for="train-source" class="block text-sm font-medium text-gray-600">Source</label>
+                                <select id="train-source" required class="mt-1 w-full px-4 py-2 border rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                            </div>
+                            <div>
+                                <label for="train-destination" class="block text-sm font-medium text-gray-600">Destination</label>
+                                <select id="train-destination" required class="mt-1 w-full px-4 py-2 border rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                            </div>
+                            <div>
+                                <label for="train-departure" class="block text-sm font-medium text-gray-600">Departure Time</label>
+                                <input type="datetime-local" id="train-departure" required class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label for="train-arrival" class="block text-sm font-medium text-gray-600">Arrival Time</label>
+                                <input type="datetime-local" id="train-arrival" required class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="train-seats" class="block text-sm font-medium text-gray-600">Total Seats</label>
+                                <input type="number" id="train-seats" required class="mt-1 w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div class="md:col-span-2 flex items-end space-x-4 mt-2">
+                                <button type="submit" class="py-2 px-8 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">Save Train</button>
+                                <button type="button" id="cancel-edit-btn" class="py-2 px-8 rounded-lg font-semibold bg-gray-200 hover:bg-gray-300 transition hidden">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-lg">
+                        <h3 class="text-2xl font-bold mb-4">Existing Trains</h3>
+                        <div id="admin-train-list" class="space-y-4"></div>
+                    </div>
+                </div>
+                <!-- Admin: All Bookings Section -->
+                <div id="admin-bookings-section" class="hidden">
+                    <div class="bg-white p-6 rounded-2xl shadow-lg">
+                        <h3 class="text-2xl font-bold mb-4">All Passenger Bookings</h3>
+                        <div id="admin-bookings-list" class="overflow-x-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="admin-register-modal" class="modal-backdrop"></div>
+    <div id="passenger-modal" class="modal-backdrop"></div>
+    <div id="ticket-modal" class="modal-backdrop"></div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Global State ---
+            const API_BASE_URL = 'http://127.0.0.1:5000/api';
+            let currentUser = null;
+            let currentBookingInfo = null;
+            let stationsCache = [];
+
+            // --- Toast & Modal Helpers ---
+            const toast = document.getElementById('toast');
+            function showToast(message, isSuccess = true) {
+                toast.textContent = message;
+                toast.className = 'toast show';
+                toast.classList.add(isSuccess ? 'success' : 'error');
+                setTimeout(() => { toast.classList.remove('show'); }, 3000);
+            }
+            const adminRegisterModal = document.getElementById('admin-register-modal');
+            const passengerModal = document.getElementById('passenger-modal');
+            const ticketModal = document.getElementById('ticket-modal');
+            document.getElementById('open-admin-register-modal').addEventListener('click', (e) => { e.preventDefault(); adminRegisterModal.classList.add('flex'); });
+            
+             // The HTML for modals is inserted dynamically.
+            function initializeModals() {
+                adminRegisterModal.innerHTML = `
+                    <div class="modal-content">
+                        <h2 class="text-2xl font-bold text-center mb-4">Admin Registration</h2>
+                        <form id="admin-register-form" class="space-y-4">
+                            <input type="text" id="admin-reg-username" required placeholder="Username" class="w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="email" id="admin-reg-email" required placeholder="Email" class="w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="password" id="admin-reg-password" required placeholder="Password" class="w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="password" id="admin-reg-secret" required placeholder="Admin Secret Key" class="w-full px-4 py-3 bg-gray-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                            <div class="flex gap-4 mt-4">
+                                <button type="button" id="close-admin-register-modal-inner" class="w-full py-2 px-4 rounded-lg font-semibold bg-gray-200 hover:bg-gray-300">Cancel</button>
+                                <button type="submit" class="w-full py-2 px-4 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700">Register Admin</button>
+                            </div>
+                        </form>
+                    </div>`;
+                passengerModal.innerHTML = `
+                    <div class="modal-content">
+                        <h2 class="text-2xl font-bold mb-4">Passenger Details</h2>
+                        <div id="booking-summary" class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200"></div>
+                        <form id="passenger-form">
+                            <div id="passenger-fields-container" class="space-y-4 max-h-64 overflow-y-auto pr-2"></div>
+                            <div class="flex gap-4 mt-6">
+                                <button type="button" id="close-passenger-modal-inner" class="w-full py-2 px-4 rounded-lg font-semibold bg-gray-200 hover:bg-gray-300">Cancel</button>
+                                <button type="submit" class="w-full py-2 px-4 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700">Confirm Booking</button>
+                            </div>
+                        </form>
+                    </div>`;
+                 ticketModal.innerHTML = `
+                    <div id="ticket-modal-content" class="modal-content max-w-2xl">
+                        <!-- Ticket content will be populated here -->
+                    </div>`;
+                
+                document.getElementById('close-admin-register-modal-inner').addEventListener('click', () => adminRegisterModal.classList.remove('flex'));
+                document.getElementById('close-passenger-modal-inner').addEventListener('click', () => passengerModal.classList.remove('flex'));
+
+                // Attach listener for the dynamically created passenger form
+                document.getElementById("passenger-form").addEventListener("submit", async e => {
+                    e.preventDefault();
+                    const passengerDivs = document.querySelectorAll("#passenger-fields-container > div");
+                    const passengers = Array.from(passengerDivs).map(div => ({
+                        name: div.querySelector(".passenger-name").value,
+                        age: parseInt(div.querySelector(".passenger-age").value, 10),
+                        gender: div.querySelector(".passenger-gender").value
+                    }));
+                    try {
+                        const result = await apiRequest("/book", "POST", {
+                            user_id: currentUser.id,
+                            train_id: currentBookingInfo.train.id,
+                            passengers: passengers
+                        });
+                        showToast(`Booking successful! Your PNR is ${result.pnr}`, true);
+                        passengerModal.classList.remove("flex");
+                        document.getElementById("search-trains-form").dispatchEvent(new Event("submit"));
+                    } catch (error) {
+                        console.error("Booking failed:", error);
+                    }
+                });
+            }
+
+
+            // --- API Helper ---
+            async function apiRequest(endpoint, method = 'GET', body = null) {
+                const options = { method, headers: { 'Content-Type': 'application/json' } };
+                if (body) options.body = JSON.stringify(body);
+                try {
+                    const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+                    if (!response.ok) {
+                         const errorData = await response.json().catch(() => ({ message: 'An unknown error occurred' }));
+                         throw new Error(errorData.message);
+                    }
+                    if (response.status === 204 || response.headers.get("content-length") === "0") {
+                        return null; // Handle No Content responses
+                    }
+                    return await response.json();
+                } catch (error) {
+                    showToast(error.message, false);
+                    throw error;
+                }
+            }
+            
+            // --- Station Data Management ---
+            async function fetchAndCacheStations() {
+                try {
+                    stationsCache = await apiRequest('/stations');
+                } catch(error) {
+                    console.error("Could not fetch stations", error);
+                    stationsCache = [];
+                }
+            }
+
+            function populateStationDropdowns(...dropdownIds) {
+                const optionsHtml = stationsCache.map(s => `<option value="${s.id}">${s.station_name} (${s.station_code})</option>`).join('');
+                dropdownIds.forEach(id => {
+                    const dropdown = document.getElementById(id);
+                    if (dropdown) {
+                        const firstOption = dropdown.querySelector('option:first-child');
+                        dropdown.innerHTML = firstOption && !firstOption.value ? firstOption.outerHTML + optionsHtml : '<option value="">Select Station</option>' + optionsHtml;
+                    }
+                });
+            }
+
+            // --- Authentication Logic ---
+            function setupAuthForms() {
+                const showLoginBtn = document.getElementById('show-login-btn');
+                const showRegisterBtn = document.getElementById('show-register-btn');
+                const loginForm = document.getElementById('login-form');
+                const registerForm = document.getElementById('register-form');
+                
+                const toggleAuthForm = (showLogin) => {
+                    loginForm.classList.toggle('hidden', !showLogin);
+                    registerForm.classList.toggle('hidden', showLogin);
+                    showLoginBtn.classList.toggle('text-blue-600', showLogin); showLoginBtn.classList.toggle('border-blue-600', showLogin);
+                    showRegisterBtn.classList.toggle('text-blue-600', !showLogin); showRegisterBtn.classList.toggle('border-blue-600', !showLogin);
+                };
+                showLoginBtn.addEventListener('click', () => toggleAuthForm(true));
+                showRegisterBtn.addEventListener('click', () => toggleAuthForm(false));
+
+                loginForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const existingError = document.getElementById('login-error-msg');
+                    if (existingError) existingError.remove();
+
+                    try {
+                        const data = await apiRequest('/login', 'POST', {
+                            username: e.target.elements['login-username'].value, password: e.target.elements['login-password'].value,
+                        });
+                        handleLoginSuccess(data.user);
+                    } catch (error) {
+                        console.error('Login failed:', error);
+                        const errorP = document.createElement('p');
+                        errorP.id = 'login-error-msg';
+                        errorP.className = 'text-sm text-red-600 text-center';
+                        errorP.textContent = error.message; 
+                        loginForm.insertBefore(errorP, e.target.querySelector('button[type="submit"]'));
+                    }
+                });
+                registerForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    try {
+                        await apiRequest('/register', 'POST', {
+                            username: e.target.elements['register-username'].value, email: e.target.elements['register-email'].value, password: e.target.elements['register-password'].value,
+                        });
+                        showToast('Registration successful! Please log in.', true);
+                        toggleAuthForm(true); registerForm.reset();
+                    } catch (error) { console.error('Registration failed:', error); }
+                });
+                document.getElementById('admin-register-form').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    try {
+                        await apiRequest('/register-admin', 'POST', {
+                            username: e.target.elements['admin-reg-username'].value, email: e.target.elements['admin-reg-email'].value, password: e.target.elements['admin-reg-password'].value, secret_key: e.target.elements['admin-reg-secret'].value,
+                        });
+                        showToast('Admin registered successfully! Please log in.', true);
+                        e.target.reset(); adminRegisterModal.classList.remove('flex'); toggleAuthForm(true);
+                    } catch (error) { console.error('Admin registration failed:', error); }
+                });
+            }
+
+            async function handleLoginSuccess(user) {
+                currentUser = user;
+                localStorage.setItem('currentUser', JSON.stringify(user));
+                await fetchAndCacheStations(); 
+                updateUIForLoggedInUser();
+            }
+            
+            function logout() {
+                currentUser = null; stationsCache = [];
+                localStorage.removeItem('currentUser');
+                document.getElementById('header-user-info').classList.add('hidden');
+                showPage('auth');
+            }
+            document.getElementById('logout-btn').addEventListener('click', logout);
+            
+            // --- Page Navigation and UI Update ---
+            function showPage(pageId) {
+                document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+                document.getElementById(pageId + '-page').classList.add('active');
+            }
+
+            function updateUIForLoggedInUser() {
+                if (!currentUser) return;
+                
+                document.getElementById('welcome-message').textContent = `Welcome, ${currentUser.username} (Admin)`;
+                document.getElementById('header-user-info').classList.remove('hidden');
+
+                if (currentUser.role === 'admin') {
+                    showPage('admin-dashboard');
+                    loadAdminDashboard();
+                } else {
+                    document.getElementById('welcome-message').textContent = `Welcome, ${currentUser.username}`;
+                    showPage('user-dashboard');
+                    loadUserDashboard();
+                }
+            }
+            
+            // --- User Dashboard ---
+            function loadUserDashboard() {
+                document.getElementById('user-show-search-btn').click();
+                populateStationDropdowns('search-source', 'search-destination');
+            }
+
+            document.getElementById('search-trains-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const sourceId = document.getElementById('search-source').value;
+                const destinationId = document.getElementById('search-destination').value;
+                if(sourceId === destinationId) {
+                    showToast("Source and Destination cannot be the same.", false);
+                    return;
+                }
+                try {
+                    const trains = await apiRequest(`/trains/search?source_id=${sourceId}&destination_id=${destinationId}`);
+                    displaySearchResults(trains);
+                } catch(error) {
+                    document.getElementById('search-results-container').innerHTML = `<p class="text-center text-red-500">Could not fetch trains.</p>`;
+                }
+            });
+
+             function displaySearchResults(trains) {
+                const container = document.getElementById('search-results-container');
+                const seatsToBook = parseInt(document.getElementById('search-seats').value, 10);
+                if (!trains || trains.length === 0) {
+                    container.innerHTML = '<p class="text-center p-4 bg-white rounded-lg shadow-md">No trains found for this route.</p>'; return;
+                }
+                container.innerHTML = trains.map(train => {
+                    const canBook = train.available_seats >= seatsToBook;
+                    return `
+                    <div class="bg-white p-5 rounded-xl shadow-lg border border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h4 class="text-xl font-bold text-gray-800">${train.train_name} <span class="text-gray-500 font-medium">(#${train.train_number})</span></h4>
+                            <p class="text-lg text-gray-600 mt-1">${train.source_station_name} &rarr; ${train.destination_station_name}</p>
+                            <p class="text-sm text-gray-500">
+                                Departs: ${new Date(train.departure_time).toLocaleString()} | Arrives: ${new Date(train.arrival_time).toLocaleString()}
+                            </p>
+                            <p class="font-semibold mt-2 ${canBook ? 'text-green-600' : 'text-red-500'}">${train.available_seats} seats available</p>
+                        </div>
+                        <button data-train='${JSON.stringify(train)}' class="open-passenger-modal-btn w-full md:w-auto py-2 px-6 rounded-lg font-semibold text-white ${canBook ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400 cursor-not-allowed'}" ${!canBook ? 'disabled' : ''}>Book Now</button>
+                    </div>`}).join('');
+            }
+            
+            async function fetchUserBookings(){
+                const list = document.getElementById("user-bookings-list");
+                try{
+                    const bookings = await apiRequest(`/bookings/user/${currentUser.id}`);
+                    if (bookings && bookings.length > 0) {
+                        list.innerHTML = bookings.map(b => `
+                        <div class="border border-gray-200 p-4 rounded-xl bg-white shadow-sm">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-bold text-lg">${b.train_name} (#${b.train_number})</p>
+                                    <p class="font-semibold text-gray-700">PNR: ${b.pnr_number}</p>
+                                    <p>${b.source} &rarr; ${b.destination}</p>
+                                    <p class="text-sm text-gray-600">Departure: ${new Date(b.departure_time).toLocaleString()}</p>
+                                </div>
+                                <span class="font-semibold text-green-600 bg-green-100 px-3 py-1 rounded-full text-sm">${b.status}</span>
+                            </div>
+                            <div class="mt-4 pt-3 border-t">
+                                <h5 class="font-semibold">Passengers (${b.number_of_seats}):</h5>
+                                <ul class="list-disc list-inside text-gray-600 text-sm mt-1">
+                                    ${b.passengers.map(p => `<li>${p.passenger_name} (Age: ${p.passenger_age}, ${p.passenger_gender})</li>`).join("")}
+                                </ul>
+                            </div>
+                            <div class="flex justify-between items-end mt-4">
+                                <p class="text-xs text-gray-400">Booked on: ${new Date(b.booking_date).toLocaleString()}</p>
+                                <button data-booking='${JSON.stringify(b)}' class="view-ticket-btn py-2 px-4 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700">View Ticket</button>
+                            </div>
+                        </div>`).join("");
+                    } else {
+                        list.innerHTML = '<p class="text-center text-gray-500">You have no bookings.</p>';
+                    }
+                } catch(error) {
+                    list.innerHTML = '<p class="text-red-500">Could not fetch your bookings.</p>';
+                }
+            }
+            
+            // --- Admin Dashboard ---
+            function loadAdminDashboard() {
+                document.getElementById('admin-show-stations-btn').click();
+            }
+
+            function setupAdminDashboardTabs() {
+                const buttons = {
+                    stations: document.getElementById('admin-show-stations-btn'),
+                    trains: document.getElementById('admin-show-trains-btn'),
+                    bookings: document.getElementById('admin-show-bookings-btn'),
+                };
+                const sections = {
+                    stations: document.getElementById('admin-stations-section'),
+                    trains: document.getElementById('admin-trains-section'),
+                    bookings: document.getElementById('admin-bookings-section'),
+                };
+
+                Object.entries(buttons).forEach(([key, btn]) => {
+                    btn.addEventListener('click', () => {
+                        Object.values(buttons).forEach(b => b.classList.remove('text-blue-600', 'border-blue-600'));
+                        Object.values(sections).forEach(s => s.classList.add('hidden'));
+                        
+                        btn.classList.add('text-blue-600', 'border-blue-600');
+                        sections[key].classList.remove('hidden');
+
+                        if (key === 'stations') fetchAdminStations();
+                        if (key === 'trains') { populateStationDropdowns('train-source', 'train-destination'); fetchAdminTrains(); }
+                        if (key === 'bookings') fetchAdminBookings();
+                    });
+                });
+            }
+            
+            // Admin: Station Management
+            document.getElementById('add-station-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const stationName = document.getElementById('station-name').value;
+                const stationCode = document.getElementById('station-code').value;
+                try {
+                    await apiRequest('/stations', 'POST', { station_name: stationName, station_code: stationCode });
+                    showToast('Station added!', true);
+                    e.target.reset();
+                    await fetchAndCacheStations(); 
+                    fetchAdminStations(); 
+                } catch(error) { console.error('Failed to add station:', error); }
+            });
+
+            async function fetchAdminStations() {
+                const list = document.getElementById('admin-station-list');
+                if (stationsCache.length === 0) {
+                    list.innerHTML = `<p class="text-gray-500">No stations added yet.</p>`; return;
+                }
+                list.innerHTML = stationsCache.map(s => `
+                    <div class="flex justify-between items-center bg-gray-50 p-3 rounded-lg border">
+                        <div>
+                            <p class="font-semibold">${s.station_name}</p>
+                            <p class="text-sm text-gray-500">${s.station_code}</p>
+                        </div>
+                        <button data-id="${s.id}" class="delete-station-btn text-red-500 hover:text-red-700">&times;</button>
+                    </div>`).join('');
+            }
+             document.getElementById('admin-station-list').addEventListener('click', async (e) => {
+                if (e.target.classList.contains('delete-station-btn')) {
+                    const stationId = e.target.dataset.id;
+                    if (confirm('Are you sure you want to delete this station? This may affect existing trains.')) {
+                        try {
+                            await apiRequest(`/stations/${stationId}`, 'DELETE');
+                            showToast('Station deleted!', true);
+                            await fetchAndCacheStations();
+                            fetchAdminStations();
+                        } catch (error) { console.error('Failed to delete station:', error); }
+                    }
+                }
+            });
+
+
+            // Admin: Train Management
+            document.getElementById('add-edit-train-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const trainId = document.getElementById('train-id').value;
+                const trainData = {
+                    train_name: document.getElementById('train-name').value, train_number: parseInt(document.getElementById('train-number').value),
+                    source_station_id: document.getElementById('train-source').value,
+                    destination_station_id: document.getElementById('train-destination').value,
+                    departure_time: document.getElementById('train-departure').value, arrival_time: document.getElementById('train-arrival').value,
+                    total_seats: parseInt(document.getElementById('train-seats').value),
+                };
+
+                try {
+                    if (trainId) {
+                        await apiRequest(`/trains/${trainId}`, 'PUT', trainData); showToast('Train updated!', true);
+                    } else {
+                        await apiRequest('/trains', 'POST', trainData); showToast('Train added!', true);
+                    }
+                    resetTrainForm(); fetchAdminTrains();
+                } catch(error) { console.error('Failed to save train:', error); }
+            });
+            
+            async function fetchAdminTrains() {
+                try {
+                    const trains = await apiRequest('/trains'); displayAdminTrains(trains);
+                } catch(error) {
+                    document.getElementById('admin-train-list').innerHTML = `<p class="text-red-500">Could not fetch trains.</p>`;
+                }
+            }
+            
+            function displayAdminTrains(trains) {
+                const list = document.getElementById('admin-train-list');
+                if (!trains || trains.length === 0) { list.innerHTML = '<p>No trains added yet.</p>'; return; }
+                list.innerHTML = trains.map(train => `
+                    <div class="bg-gray-50 p-4 rounded-lg border flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h4 class="font-bold">${train.train_name} (#${train.train_number})</h4>
+                            <p>${train.source_station_name} &rarr; ${train.destination_station_name}</p>
+                            <p class="text-sm text-gray-600">Seats: ${train.available_seats} / ${train.total_seats}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button data-train='${JSON.stringify(train)}' class="edit-train-btn py-1 px-3 rounded text-sm text-white bg-yellow-500 hover:bg-yellow-600">Edit</button>
+                            <button data-id="${train.id}" class="delete-train-btn py-1 px-3 rounded text-sm text-white bg-red-600 hover:bg-red-700">Delete</button>
+                        </div>
+                    </div>`).join('');
+            }
+
+            async function fetchAdminBookings() {
+                try {
+                    const bookings = await apiRequest("/bookings");
+                    displayAdminBookings(bookings);
+                } catch(t) {
+                    document.getElementById("admin-bookings-list").innerHTML = '<p class="text-red-500">Could not fetch bookings.</p>';
+                }
+            }
+            
+            function displayAdminBookings(bookings) {
+                const list = document.getElementById("admin-bookings-list");
+                if (!bookings || bookings.length === 0) {
+                    list.innerHTML = '<p class="text-center text-gray-500">There are no bookings yet.</p>';
+                    return;
+                }
+                list.innerHTML = `
+                    <table class="min-w-full bg-white text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="py-2 px-4 text-left font-semibold text-gray-600">PNR</th>
+                                <th class="py-2 px-4 text-left font-semibold text-gray-600">User</th>
+                                <th class="py-2 px-4 text-left font-semibold text-gray-600">Train</th>
+                                <th class="py-2 px-4 text-left font-semibold text-gray-600">Route</th>
+                                <th class="py-2 px-4 text-left font-semibold text-gray-600">Passengers</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            ${bookings.map(b => `
+                                <tr>
+                                    <td class="py-3 px-4 font-mono">${b.pnr_number}</td>
+                                    <td class="py-3 px-4">${b.username}</td>
+                                    <td class="py-3 px-4">${b.train_name} (#${b.train_number})</td>
+                                    <td class="py-3 px-4">${b.source} &rarr; ${b.destination}</td>
+                                    <td class="py-3 px-4">${b.passengers.map(p => p.passenger_name).join(", ")} (${b.number_of_seats})</td>
+                                </tr>`).join("")}
+                        </tbody>
+                    </table>`;
+            }
+            
+             document.getElementById('admin-train-list').addEventListener('click', async (e) => {
+                if(e.target.classList.contains('edit-train-btn')) {
+                    const train = JSON.parse(e.target.dataset.train);
+                    document.getElementById('train-id').value = train.id;
+                    document.getElementById('train-name').value = train.train_name;
+                    document.getElementById('train-number').value = train.train_number;
+                    document.getElementById('train-source').value = train.source_station_id;
+                    document.getElementById('train-destination').value = train.destination_station_id;
+                    document.getElementById('train-departure').value = train.departure_time.slice(0, 16);
+                    document.getElementById('train-arrival').value = train.arrival_time.slice(0, 16);
+                    document.getElementById('train-seats').value = train.total_seats;
+                    document.getElementById('train-form-title').textContent = 'Edit Train';
+                    document.getElementById('cancel-edit-btn').classList.remove('hidden');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+                if(e.target.classList.contains('delete-train-btn')) {
+                    if(confirm('Are you sure?')) {
+                        try {
+                            await apiRequest(`/trains/${e.target.dataset.id}`, 'DELETE'); showToast('Train deleted!', true); fetchAdminTrains();
+                        } catch(error) { console.error('Failed to delete train:', error); }
+                    }
+                }
+            });
+
+            function setupUserDashboardTabs() {
+                const searchBtn = document.getElementById("user-show-search-btn");
+                const bookingsBtn = document.getElementById("user-show-bookings-btn");
+                searchBtn.addEventListener("click", () => {
+                    document.getElementById("user-search-section").classList.remove("hidden");
+                    document.getElementById("user-bookings-section").classList.add("hidden");
+                    searchBtn.classList.add("text-blue-600", "border-blue-600");
+                    bookingsBtn.classList.remove("text-blue-600", "border-blue-600");
+                });
+                bookingsBtn.addEventListener("click", () => {
+                    document.getElementById("user-search-section").classList.add("hidden");
+                    document.getElementById("user-bookings-section").classList.remove("hidden");
+                    bookingsBtn.classList.add("text-blue-600", "border-blue-600");
+                    searchBtn.classList.remove("text-blue-600", "border-blue-600");
+                    fetchUserBookings();
+                });
+            }
+
+            document.getElementById("search-results-container").addEventListener("click", e => {
+                if (e.target.classList.contains("open-passenger-modal-btn")) {
+                    const train = JSON.parse(e.target.dataset.train);
+                    const numberOfSeats = parseInt(document.getElementById("search-seats").value, 10);
+                    currentBookingInfo = { train, numberOfSeats };
+                    openPassengerModal(train, numberOfSeats);
+                }
+            });
+            
+            function openPassengerModal(train, numberOfSeats) {
+                const summary = document.getElementById("booking-summary");
+                const fieldsContainer = document.getElementById("passenger-fields-container");
+                summary.innerHTML = `<p class="font-semibold">${train.train_name} (#${train.train_number})</p><p class="text-sm">${train.source_station_name} to ${train.destination_station_name}</p><p class="text-sm font-bold">Seats: ${numberOfSeats}</p>`;
+                fieldsContainer.innerHTML = "";
+                for (let i = 1; i <= numberOfSeats; i++) {
+                    fieldsContainer.innerHTML += `
+                        <div class="p-3 border rounded-lg bg-gray-50">
+                            <h4 class="font-semibold mb-2">Passenger ${i}</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                <input type="text" placeholder="Full Name" required class="passenger-name w-full col-span-3 md:col-span-1 px-3 py-2 border rounded-md">
+                                <input type="number" placeholder="Age" min="1" required class="passenger-age w-full px-3 py-2 border rounded-md">
+                                <select required class="passenger-gender w-full px-3 py-2 border rounded-md bg-white">
+                                    <option value="">Gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+                                </select>
+                            </div>
+                        </div>`;
+                }
+                passengerModal.classList.add("flex");
+            }
+
+            document.getElementById('user-bookings-list').addEventListener('click', (e) => {
+                if (e.target.classList.contains('view-ticket-btn')) {
+                    const bookingData = JSON.parse(e.target.dataset.booking);
+                    openTicketModal(bookingData);
+                }
+            });
+
+            function openTicketModal(booking) {
+                const ticketContent = document.getElementById('ticket-modal-content');
+                ticketContent.innerHTML = `
+                    <div class="p-6 border-b-2 border-dashed">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h2 class="text-2xl font-bold text-blue-600">Rapid Rails E-Ticket</h2>
+                                <p class="text-gray-500">Booking confirmed</p>
+                            </div>
+                            <p class="font-bold text-xl">PNR: <span class="text-blue-700 font-mono">${booking.pnr_number}</span></p>
+                        </div>
+                    </div>
+                    <div class="p-6">
+                        <h3 class="font-bold text-lg mb-2">${booking.train_name} (#${booking.train_number})</h3>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div><p class="text-gray-500">From:</p><p class="font-semibold text-lg">${booking.source}</p></div>
+                            <div><p class="text-gray-500">To:</p><p class="font-semibold text-lg">${booking.destination}</p></div>
+                            <div><p class="text-gray-500">Departure:</p><p class="font-semibold">${new Date(booking.departure_time).toLocaleString()}</p></div>
+                            <div><p class="text-gray-500">Arrival:</p><p class="font-semibold">${new Date(booking.arrival_time).toLocaleString()}</p></div>
+                        </div>
+                    </div>
+                    <div class="p-6 bg-gray-50">
+                        <h4 class="font-bold mb-2">Passenger Details (${booking.number_of_seats})</h4>
+                        <ul class="divide-y divide-gray-200">
+                            ${booking.passengers.map(p => `
+                                <li class="py-2 flex justify-between">
+                                    <span>${p.passenger_name}</span>
+                                    <span>Age: ${p.passenger_age}</span>
+                                    <span>${p.passenger_gender}</span>
+                                </li>
+                            `).join('')}
+                        </ul>
+                    </div>
+                     <div class="p-4 flex justify-end gap-4 bg-white rounded-b-lg no-print">
+                        <button id="close-ticket-modal-btn" class="py-2 px-6 rounded-lg font-semibold bg-gray-200 hover:bg-gray-300">Close</button>
+                        <button id="print-ticket-btn" class="py-2 px-6 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700">Print</button>
+                    </div>
+                `;
+                document.getElementById('close-ticket-modal-btn').addEventListener('click', () => ticketModal.classList.remove('flex'));
+                document.getElementById('print-ticket-btn').addEventListener('click', () => window.print());
+                ticketModal.classList.add('flex');
+            }
+
+            function resetTrainForm(){
+                document.getElementById("add-edit-train-form").reset();
+                document.getElementById("train-id").value = "";
+                document.getElementById("train-form-title").textContent = "Add New Train";
+                document.getElementById("cancel-edit-btn").classList.add("hidden");
+            }
+            document.getElementById("cancel-edit-btn").addEventListener("click", resetTrainForm);
+            
+
+            // --- App Initialization ---
+            async function init() {
+                initializeModals();
+                const storedUser = localStorage.getItem('currentUser');
+                if (storedUser) {
+                    await handleLoginSuccess(JSON.parse(storedUser));
+                } else {
+                    showPage('auth');
+                }
+                setupAuthForms();
+                setupUserDashboardTabs();
+                setupAdminDashboardTabs();
+            }
+
+            init();
+        });
+    </script>
+</body>
+</html>
+
